@@ -355,3 +355,19 @@ body{padding-bottom:env(safe-area-inset-bottom)}
   .lb-extra{padding:0 8px}
 }
 .toast.boven{bottom:auto;top:calc(20px + env(safe-area-inset-top))}
+/* ---------- pakketten ---------- */
+.periode-wissel{display:flex;gap:8px;flex-wrap:wrap}
+.pakketten{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+.pakket{position:relative;padding:30px 26px;display:flex;flex-direction:column;gap:10px}
+.pakket.populair{border:2px solid #C957B0}
+.pakket-label{position:absolute;top:-13px;left:24px;color:var(--bg);font-size:12px;font-weight:800;letter-spacing:.08em;padding:5px 12px;border-radius:999px}
+.pakket-gb{font-size:40px;font-weight:900;letter-spacing:-.02em}
+.pakket-prijs{font-size:30px;font-weight:800;margin-top:6px}
+.pakket-prijs small{font-size:15px;font-weight:600;color:var(--grijs)}
+.pakket-info{color:var(--grijs);font-size:14px}
+.pakket .btn{margin-top:12px}
+.pakket .btn:disabled{opacity:.55;cursor:default}
+.huidig-pakket{padding:22px 24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.huidig-pakket>div{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.huidig-pakket b{font-size:18px}
+.pakket-uitleg{margin:0;padding-left:20px;color:var(--grijs);font-size:14px;line-height:1.7;max-width:720px}

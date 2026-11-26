@@ -63,7 +63,7 @@
     return '<header class="kop"><div class="kop-in">' +
       '<a class="logo" href="#/" aria-label="Naar mijn overzicht">' + LOGO + '<span style="display:flex;flex-direction:column;line-height:.95"><i style="font-size:15px">LUX</i><b style="font-size:17px">' + (klant ? 'Klantportaal' : 'Beheer') + '</b></span></a>' +
       '<div class="kop-rechts">' +
-      (klant ? '<button type="button" class="btn btn-grad btn-upload" data-actie="upload">' + I.up + 'Foto’s uploaden</button>' : '') +
+      (klant && !(T.ik && T.ik.quota === 0) ? '<button type="button" class="btn btn-grad btn-upload" data-actie="upload">' + I.up + 'Foto’s uploaden</button>' : '') +
       '<span class="wie"><span class="rondje grad">' + esc(naam.charAt(0).toUpperCase()) + '</span><span class="naam">' + esc(klant ? voornaam(naam) : 'Beheer') + '</span></span>' +
       '<button type="button" class="icon-btn" data-actie="uitloggen" aria-label="Uitloggen" title="Uitloggen">' + I.uit + '</button>' +
       '</div></div></header>';
@@ -87,13 +87,14 @@
     vak.innerHTML = '<form class="login-form in" id="f-mail" novalidate>' +
       '<div style="display:flex;flex-direction:column;gap:8px"><span class="grad-text" style="font-weight:700;font-size:13px;letter-spacing:.3em;align-self:flex-start">KLANTPORTAAL</span>' +
       '<h2 style="margin:0;font-weight:800;font-size:34px">Inloggen</h2>' +
-      '<p class="sub" style="font-size:15px">Vul het e-mailadres in waarmee LUX je account heeft aangemaakt. Je krijgt een inlogcode per mail, een wachtwoord is niet nodig.</p></div>' +
+      '<p class="sub" style="font-size:15px">Vul het e-mailadres van je account in. Je krijgt een inlogcode per mail, een wachtwoord is niet nodig.</p></div>' +
       (melding ? '<p class="melding" role="alert">' + esc(melding) + '</p>' : '') +
       '<div class="veld"><label for="l-mail">E-mailadres</label><input id="l-mail" type="email" autocomplete="email" inputmode="email" required value="' + esc(email || '') + '"></div>' +
       '<button type="submit" class="btn btn-grad">Stuur mij een inlogcode</button>' +
-      '<p class="sub" style="font-size:13px;color:#8E849A">Nog geen klant? <a href="#/boeken">Boek een shoot</a>, dan maken wij je account aan.</p></form>';
+      '<p class="sub" style="font-size:13px;color:#8E849A">Nog geen account? <a href="#" id="naar-reg">Maak een account aan</a> of <a href="#/boeken">boek een shoot</a>.</p></form>';
     var f = $('#f-mail');
     $('#l-mail').focus();
+    $('#naar-reg').onclick = function (e) { e.preventDefault(); stapAanmelden('', $('#l-mail').value.trim()); };
     f.addEventListener('submit', function (e) {
       e.preventDefault();
       var m = $('#l-mail').value.trim().toLowerCase();
@@ -148,7 +149,8 @@
     scherm(kop() + '<main>' + laden() + '</main>');
     api('ik').then(function (j) {
       T.ik = j;
-      var p = Math.min(100, Math.round(j.gebruikt / j.quota * 100));
+      if (j.pakketNodig) { location.replace('#/welkom'); return; }
+      var p = j.quota ? Math.min(100, Math.round(j.gebruikt / j.quota * 100)) : 100;
       var lux = j.albums.filter(function (a) { return a.soort === 'lux'; });
       var eigen = j.albums.filter(function (a) { return a.soort === 'eigen'; });
       var nieuw = lux.some(function (a) { return a.nieuw; });
@@ -159,7 +161,8 @@
         '<div class="kaart" style="flex:1 1 280px;padding:22px;display:flex;flex-direction:column;gap:12px">' +
         '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><b style="font-size:15px">Opslag</b><span style="color:#B3A9BD;font-size:14px"><b style="color:#F7F3FA">' + gb(j.gebruikt) + '</b> van ' + gb(j.quota) + '</span></div>' +
         '<div class="balk" role="img" aria-label="' + p + ' procent van je opslag gebruikt"><span style="width:' + p + '%"></span></div>' +
-        '<span style="color:#B3A9BD;font-size:13px;line-height:1.5">' + (p >= 90 ? 'Je opslag is bijna vol. Vraag LUX om meer ruimte.' : 'Shoots van LUX tellen niet mee voor je ruimte.') + '</span></div></div>' +
+        '<span style="color:#B3A9BD;font-size:13px;line-height:1.5">' + (j.abonnement && j.abonnement.pakket ? esc(abonnementTekst(j.abonnement)) + '. ' : '') + (p >= 90 ? 'Je opslag is bijna vol.' : 'Shoots van LUX tellen niet mee voor je ruimte.') + '</span>' +
+        '<a class="btn ' + (p >= 90 ? 'btn-grad' : 'btn-ghost') + ' btn-klein" href="#/pakket" style="align-self:flex-start">' + (j.abonnement && j.abonnement.pakket ? 'Mijn pakket' : 'Meer ruimte') + '</a></div></div>' +
         (j.review ? reviewKaart(j.review) : j.heeftReview ? refKaart() : '') +
         '<section style="display:flex;flex-direction:column;gap:18px"><div class="rij"><h2 class="sectie">Van LUX Media</h2><span class="sub" style="font-size:14px">Shoots die wij voor je hebben klaargezet · <a href="#/boeken">Nieuwe shoot boeken</a></span></div>' +
         (lux.length ? '<div class="albums">' + lux.map(function (a) { return albumKaart(a); }).join('') + '</div>' : '<div class="leeg">Hier verschijnen de foto’s van je shoots met LUX Media.</div>') + '</section>' +
@@ -477,14 +480,15 @@
       var k = j.klanten, totaal = k.reduce(function (t, x) { return t + Number(x.eigen || 0); }, 0);
       var vol = k.filter(function (x) { return x.quota_bytes && x.eigen / x.quota_bytes >= 0.8; }).length;
       scherm(kop() + '<main class="in" style="gap:28px">' + beheerTabs('klanten', nieuw) +
-        '<div class="rij"><div style="display:flex;flex-direction:column;gap:8px"><h1 class="titel">Klanten</h1><p class="sub">Alleen jij maakt accounts aan. Een klant krijgt een uitnodiging per mail en logt in met een code.</p></div>' +
+        '<div class="rij"><div style="display:flex;flex-direction:column;gap:8px"><h1 class="titel">Klanten</h1><p class="sub">Klanten maak je zelf aan, ze komen binnen via een boeking, of ze melden zich zelf aan met een betaald pakket.</p></div>' +
         '<button type="button" class="btn btn-grad" data-actie="klant-nieuw">' + I.plus + 'Klant toevoegen</button></div>' +
         '<div class="stats"><div class="kaart"><span>Klanten</span><b>' + k.length + '</b></div><div class="kaart"><span>Eigen foto’s van klanten</span><b>' + gb(totaal) + '</b></div><div class="kaart"><span>Bijna vol (boven 80%)</span><b>' + vol + '</b></div></div>' +
         (k.length ? '<div class="kaart tabel"><table><caption class="sr">Klanten en hun opslag</caption><thead><tr><th scope="col">Klant</th><th scope="col">Opslag</th><th scope="col">Shoots</th><th scope="col">Laatst ingelogd</th><th scope="col">Status</th><th scope="col"><span class="sr">Acties</span></th></tr></thead><tbody>' +
           k.map(function (x) {
-            var p = Math.min(100, Math.round((x.eigen / x.quota_bytes) * 100));
+            var p = x.quota_bytes ? Math.min(100, Math.round((x.eigen / x.quota_bytes) * 100)) : 0;
             return '<tr><td><div style="display:flex;align-items:center;gap:12px"><span class="rondje grad">' + esc(x.naam.charAt(0).toUpperCase()) + '</span><span style="display:flex;flex-direction:column;gap:2px"><b>' + esc(x.naam) + '</b><span style="color:#B3A9BD;font-size:13px">' + esc(x.email) + '</span></span></div></td>' +
-              '<td><div style="display:flex;flex-direction:column;gap:6px;min-width:150px"><span style="font-size:13px;color:#B3A9BD"><b style="color:#F7F3FA">' + gb(x.eigen) + '</b> van ' + gb(x.quota_bytes) + '</span><div class="balk" style="height:8px"><span style="width:' + p + '%"></span></div></div></td>' +
+              '<td><div style="display:flex;flex-direction:column;gap:6px;min-width:150px"><span style="font-size:13px;color:#B3A9BD"><b style="color:#F7F3FA">' + gb(x.eigen) + '</b> van ' + gb(x.quota_bytes) + '</span><div class="balk" style="height:8px"><span style="width:' + (x.quota_bytes ? p : 0) + '%"></span></div>' +
+                (x.pakket ? '<span class="pil ' + (x.abonnement_status === 'actief' ? 'st-klaar' : x.abonnement_status === 'mislukt' ? 'st-afgewezen' : 'st-voorstel') + '" style="align-self:flex-start">' + esc(x.pakket) + ' GB/' + (x.periode === 'jaar' ? 'jaar' : 'mnd') + (x.abonnement_status !== 'actief' ? ' · ' + (x.abonnement_status === 'mislukt' ? 'mislukt' : 'opgezegd') : '') + '</span>' : (x.zelf_aangemeld ? '<span class="pil uitgenodigd" style="align-self:flex-start">Zelf aangemeld · geen pakket</span>' : '')) + '</div></td>' +
               '<td>' + x.shoots + (x.ongelezen ? ' <span class="pil st-aangevraagd" title="Ongelezen berichten">' + x.ongelezen + ' bericht' + (x.ongelezen > 1 ? 'en' : '') + '</span>' : '') + '</td><td style="color:#B3A9BD;font-size:14px">' + (x.laatst_ingelogd ? datum(x.laatst_ingelogd) : 'Nog niet') + '</td><td>' + status(x) + '</td>' +
               '<td style="text-align:right"><a class="btn btn-ghost btn-klein" href="#/beheer/klant/' + esc(x.id) + '">Openen</a></td></tr>';
           }).join('') + '</tbody></table></div>' : '<div class="leeg">Nog geen klanten. Klik op <b>Klant toevoegen</b> om je eerste klant uit te nodigen.</div>') +
@@ -945,6 +949,106 @@
     }, function (e) { scherm(kop() + '<main>' + fout(e) + '</main>'); });
   }
 
+  /* ---------- zelf aanmelden ---------- */
+  function stapAanmelden(naam, email, melding) {
+    var vak = $('#loginvak');
+    vak.innerHTML = '<form class="login-form in" id="f-reg" novalidate>' +
+      '<div style="display:flex;flex-direction:column;gap:8px"><span class="grad-text" style="font-weight:700;font-size:13px;letter-spacing:.3em;align-self:flex-start">KLANTPORTAAL</span>' +
+      '<h2 style="margin:0;font-weight:800;font-size:34px">Account aanmaken</h2>' +
+      '<p class="sub" style="font-size:15px">Bewaar je foto’s veilig bij LUX, ook zonder shoot. Je kiest daarna een pakket vanaf €2,95 per maand. Inloggen gaat met een code per mail, je hebt geen wachtwoord nodig.</p></div>' +
+      (melding ? '<p class="melding" role="alert">' + esc(melding) + '</p>' : '') +
+      '<div class="veld"><label for="r-naam">Naam</label><input id="r-naam" autocomplete="name" required value="' + esc(naam || '') + '"></div>' +
+      '<div class="veld"><label for="r-mail">E-mailadres</label><input id="r-mail" type="email" autocomplete="email" inputmode="email" required value="' + esc(email || '') + '"></div>' +
+      '<div class="potje" aria-hidden="true"><label>Website<input id="r-web" tabindex="-1" autocomplete="off"></label></div>' +
+      '<label class="vink-rij" style="font-size:14px;align-items:flex-start;line-height:1.5"><input type="checkbox" id="r-ok" style="margin-top:3px">Ik ga akkoord met de <a href="privacy.html" target="_blank" rel="noopener">privacyverklaring</a></label>' +
+      '<button type="submit" class="btn btn-grad">Account aanmaken</button>' +
+      '<p class="sub" style="font-size:13px;color:#8E849A">Heb je al een account? <a href="#" id="naar-login">Inloggen</a></p></form>';
+    $('#r-naam').focus();
+    $('#naar-login').onclick = function (e) { e.preventDefault(); stapMail($('#r-mail').value.trim()); };
+    $('#f-reg').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var n = $('#r-naam').value.trim(), m = $('#r-mail').value.trim().toLowerCase();
+      if (!n) return stapAanmelden(n, m, 'Vul je naam in.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) return stapAanmelden(n, m, 'Vul een geldig e-mailadres in.');
+      if (!$('#r-ok').checked) return stapAanmelden(n, m, 'Ga akkoord met de privacyverklaring.');
+      var b = $('#f-reg button[type=submit]'); b.disabled = true; b.textContent = 'Even geduld…';
+      api('registreren', { naam: n, email: m, akkoord: true, website: $('#r-web').value }).then(function () { stapCode(m); }, function (er) { stapAanmelden(n, m, er.message); });
+    });
+  }
+
+  /* ---------- mijn pakket ---------- */
+  var PERIODE = 'maand';
+  function abonnementTekst(ab) {
+    if (!ab || !ab.pakket) return '';
+    if (ab.status === 'actief') return ab.naam + ' · wordt verlengd op ' + datum(ab.betaald_tot);
+    if (ab.status === 'opgezegd') return ab.naam + ' · opgezegd, loopt tot en met ' + datum(ab.betaald_tot);
+    if (ab.status === 'mislukt') return ab.naam + ' · laatste betaling mislukt, ruimte tot ' + datum(ab.betaald_tot);
+    return '';
+  }
+  function pakketScherm(welkom) {
+    scherm(kop() + '<main>' + laden() + '</main>');
+    api('pakketten').then(function (j) { tekenPakketten(j, welkom); }, function (e) { scherm(kop() + '<main>' + fout(e) + '</main>'); });
+  }
+  function tekenPakketten(j, welkom) {
+    var ab = j.abonnement, lopend = ab.status === 'actief' || ab.status === 'mislukt';
+    scherm(kop() + '<main class="in boek" style="gap:28px">' +
+      (welkom ? '' : '<a class="terug" href="#/">' + I.links + 'Terug naar overzicht</a>') +
+      '<div class="boek-kop"><span class="grad-text eyebrow">' + (welkom ? 'WELKOM BIJ LUX' : 'MIJN PAKKET') + '</span>' +
+      '<h1 class="titel">' + (welkom ? 'Kies je <span class="grad-text">pakket</span> en begin.' : (lopend ? 'Meer ruimte nodig?' : 'Kies je <span class="grad-text">pakket</span>')) + '</h1>' +
+      '<p class="sub">' + (welkom ? 'Je account is klaar. Kies hoeveel ruimte je wilt; daarna kun je direct je foto’s uploaden.' : 'Je foto’s in originele kwaliteit, veilig bewaard en altijd bij de hand. ' + (ab.basis ? 'Je gratis ' + gb(ab.basis) + ' van je shoot blijft altijd bestaan.' : '')) + '</p></div>' +
+      (!j.betaalAan ? '<p class="melding">Betalen staat nog niet aan. Neem contact op met LUX Media via <a href="mailto:thomasdeekman@lux-media.nl">thomasdeekman@lux-media.nl</a>.</p>' : '') +
+      (ab.pakket ? '<div class="kaart huidig-pakket"><div><span class="pil ' + (ab.status === 'actief' ? 'st-klaar' : ab.status === 'mislukt' ? 'st-afgewezen' : 'st-voorstel') + '">' + (ab.status === 'actief' ? 'Actief' : ab.status === 'mislukt' ? 'Betaling mislukt' : 'Opgezegd') + '</span>' +
+        '<b>' + esc(ab.naam) + ' · ' + esc(ab.prijs || '') + '</b><span class="sub" style="font-size:14px">' + esc(abonnementTekst(ab)) + '</span></div>' +
+        (lopend ? '<button type="button" class="btn btn-ghost btn-klein" data-actie="opzeggen">Opzeggen</button>' : '') + '</div>' : '') +
+      '<div class="periode-wissel" role="radiogroup" aria-label="Betaalperiode">' +
+      '<label class="chip"><input type="radio" name="per" value="maand"' + (PERIODE === 'maand' ? ' checked' : '') + '><span>Per maand</span></label>' +
+      '<label class="chip"><input type="radio" name="per" value="jaar"' + (PERIODE === 'jaar' ? ' checked' : '') + '><span>Per jaar <small style="margin-left:6px;opacity:.8">2 maanden gratis</small></span></label></div>' +
+      '<label class="vink-rij" style="font-size:14px;align-items:flex-start;line-height:1.5;max-width:720px"><input type="checkbox" id="p-ok" style="margin-top:3px">Ik wil dat mijn pakket direct ingaat. Het wordt automatisch verlengd tot ik opzeg; opzeggen kan altijd in het portaal.' + (lopend ? ' Je huidige pakket stopt en het nieuwe gaat direct in.' : '') + '</label>' +
+      '<p class="melding" id="p-fout" role="alert" hidden></p>' +
+      '<div class="pakketten">' + j.pakketten.map(function (p) {
+        var huidig = ab.pakket === p.id && ab.periode === PERIODE && lopend;
+        return '<div class="kaart pakket' + (p.id === '50' ? ' populair' : '') + '">' + (p.id === '50' ? '<span class="pakket-label grad">Meest gekozen</span>' : '') +
+          '<b class="pakket-gb">' + p.gb + ' GB</b><span class="pakket-info">ca. ' + (p.gb * 250).toLocaleString('nl-NL') + ' foto’s</span>' +
+          '<span class="pakket-prijs">' + esc(PERIODE === 'jaar' ? p.jaar : p.maand) + '<small>' + (PERIODE === 'jaar' ? ' per jaar' : ' per maand') + '</small></span>' +
+          (PERIODE === 'jaar' ? '<span class="pakket-info">dat is ' + esc(p.jaarPerMaand) + ' per maand</span>' : '<span class="pakket-info">maandelijks opzegbaar</span>') +
+          '<button type="button" class="btn ' + (p.id === '50' ? 'btn-grad' : 'btn-ghost') + '" data-kies="' + p.id + '"' + (huidig || !j.betaalAan ? ' disabled' : '') + '>' + (huidig ? 'Je huidige pakket' : 'Kies ' + p.gb + ' GB') + '</button></div>';
+      }).join('') + '</div>' +
+      '<ul class="pakket-uitleg"><li>Betalen met iDEAL of een andere methode via Mollie. Prijzen zijn inclusief btw.</li><li>Shoots van LUX tellen niet mee voor je ruimte.</li><li>Stop je met je pakket? Dan blijven je foto’s te bekijken en te downloaden; alleen uploaden kan dan niet meer.</li></ul>' +
+      (j.betalingen.length ? '<section style="display:flex;flex-direction:column;gap:12px"><h2 class="sectie" style="font-size:20px">Betalingen</h2><div class="kaart tabel"><table><caption class="sr">Je betalingen</caption><thead><tr><th scope="col">Datum</th><th scope="col">Pakket</th><th scope="col">Bedrag</th></tr></thead><tbody>' +
+        j.betalingen.map(function (b) { return '<tr><td>' + esc(datum(b.aangemaakt)) + '</td><td>' + esc(b.naam) + '</td><td>' + esc(b.bedrag) + '</td></tr>'; }).join('') + '</tbody></table></div></section>' : '') +
+      '</main>');
+    $$('input[name=per]').forEach(function (r) { r.onchange = function () { PERIODE = r.value; tekenPakketten(j, welkom); }; });
+    $$('[data-kies]').forEach(function (b) {
+      b.onclick = function () {
+        var f = $('#p-fout');
+        if (!$('#p-ok').checked) { f.hidden = false; f.textContent = 'Vink eerst aan dat je pakket direct mag ingaan.'; $('#p-ok').focus(); return; }
+        b.disabled = true; b.textContent = 'Naar betalen…';
+        api('pakket_kiezen', { pakket: b.dataset.kies, periode: PERIODE, akkoord: true }).then(function (r) {
+          if (r.url) location.href = r.url; else throw new Error('Betalen lukt even niet.');
+        }).catch(function (er) { b.disabled = false; b.textContent = 'Kies'; f.hidden = false; f.textContent = er.message; });
+      };
+    });
+  }
+  function betaaldScherm() {
+    scherm(kop() + '<main class="in boek"><div class="kaart bedankt" id="betaald"><div class="laden" style="padding:10px 0"><span></span></div><h1 class="titel" style="font-size:32px">Even geduld…</h1><p class="sub">We wachten op de bevestiging van je betaling.</p></div></main>');
+    var pogingen = 0;
+    (function kijk() {
+      api('betaal_check').then(function (r) {
+        var vak = $('#betaald'); if (!vak) return;
+        if (r.status === 'paid' && r.abonnement && r.abonnement.status === 'actief') {
+          vak.innerHTML = '<span class="vink grad">' + I.vink + '</span><h1 class="titel" style="font-size:clamp(28px,4vw,40px)">Gelukt!</h1><p class="sub">Je pakket <b style="color:#F7F3FA">' + esc(r.abonnement.naam) + '</b> is actief. Je kunt nu je foto’s uploaden.</p><div class="knoppen" style="justify-content:center"><a class="btn btn-grad" href="#/">Naar mijn portaal</a></div>';
+          T.ik = null; return;
+        }
+        if (['failed', 'canceled', 'expired'].indexOf(r.status) >= 0) {
+          vak.innerHTML = '<h1 class="titel" style="font-size:32px">Betaling niet gelukt</h1><p class="sub">' + (r.status === 'canceled' ? 'Je hebt de betaling geannuleerd.' : r.status === 'expired' ? 'De betaling is verlopen.' : 'De betaling is mislukt.') + ' Er is niets afgeschreven.</p><div class="knoppen" style="justify-content:center"><a class="btn btn-grad" href="#/pakket">Opnieuw proberen</a></div>';
+          return;
+        }
+        if (++pogingen < 15) setTimeout(kijk, 2000);
+        else vak.innerHTML = '<h1 class="titel" style="font-size:32px">Nog even geduld</h1><p class="sub">Je bank heeft de betaling nog niet bevestigd. Dat kan een paar minuten duren; je krijgt een mail zodra je pakket actief is.</p><div class="knoppen" style="justify-content:center"><a class="btn btn-ghost" href="#/">Naar mijn portaal</a></div>';
+      }, function (e) { var vak = $('#betaald'); if (vak) vak.innerHTML = fout(e); });
+    })();
+  }
+
   /* ---------- klikken ---------- */
   document.addEventListener('click', function (e) {
     var t = e.target.closest ? e.target.closest('[data-actie],[data-album],[data-foto],[data-lb],[data-aanvraag],[data-filter],[data-hart],[data-albumfilter]') : null;
@@ -993,6 +1097,11 @@
       api('shoot_klaar', { album_id: HUIDIG.album.id, mailen: mailen }).then(function () { toast(mailen ? 'Klaargezet en gemaild.' : 'Klaargezet.'); albumScherm(HUIDIG.album.id); }, function (er) { toast(er.message); });
     }
     if (a === 'klant-nieuw') nieuweKlant();
+    if (a === 'opzeggen') {
+      if (confirm('Je pakket opzeggen? Je houdt je ruimte tot het einde van de betaalde periode. Daarna kun je niets meer uploaden, maar je foto’s blijven te downloaden.')) {
+        api('abonnement_opzeggen').then(function () { toast('Je pakket is opgezegd.'); pakketScherm(false); }, function (er) { toast(er.message); });
+      }
+    }
     if (a === 'delen') deelVenster();
     if (a === 'naar-chat') { var c = $('#chat'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(function () { var ci = $('#chat-in'); if (ci) ci.focus({ preventScroll: true }); }, 500); } }
     if (a === 'ref-deel' && REF) kopieer(REF.url, 'LUX Media — ' + KORTING + ' korting op je shoot');
@@ -1039,6 +1148,11 @@
     if ((m = h.match(/^\/volg\/([A-Za-z0-9_-]{20,64})$/))) return volgScherm(m[1]);
     if (!T.token) { loginScherm(); return; }
     if ((m = h.match(/^\/album\/([0-9a-f-]{36})$/i))) return albumScherm(m[1]);
+    if (T.rol === 'klant') {
+      if (h === '/pakket') return pakketScherm(false);
+      if (h === '/welkom') return pakketScherm(true);
+      if (h === '/betaald') return betaaldScherm();
+    }
     if (T.rol === 'beheer') {
       if ((m = h.match(/^\/beheer\/klant\/([0-9a-f-]{36})$/i))) return klantScherm(m[1]);
       if (h === '/beheer/aanvragen') return aanvragenScherm();
